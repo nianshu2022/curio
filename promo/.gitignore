@@ -1,0 +1,10 @@
+node_modules/
+*.log
+preview*.png
+silent.mp4
+*.wav
+*.mp4
+cover.png
+check.jpg
+checks/
+*.zip

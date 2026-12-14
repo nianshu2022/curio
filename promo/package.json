@@ -1,0 +1,16 @@
+{
+  "name": "promo",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "build": "python score.py && node render.cjs && powershell.exe -NoProfile -File finish.ps1"
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.549",
+    "@remotion/renderer": "^4.0.549",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.549"
+  },
+  "private": true
+}
