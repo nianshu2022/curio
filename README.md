@@ -1,44 +1,99 @@
 # Curio · 奇物志
 
-一个轻量、极速、可跨设备同步并方便分享给朋友的宝藏网站收藏与检索站，基于 **React + Tailwind CSS + Hono + Cloudflare Workers + D1** 全栈构建，免费部署在 Cloudflare 平台。
+收藏值得留下的网站，用分类、标签和自然语言找回它们。
 
-## 功能特性
+基于 React、TypeScript、Ant Design 和 Hono，运行在 Cloudflare Workers，使用 D1 存储数据、Workers AI 提供语义检索与内容整理。
 
-- **快速收录与自动解析**：输入网址后服务端自动抓取网页标题、简介与 Favicon 图标，无跨域限制。
-- **个人备注**：可记录“为什么收藏它 / 使用场景”，日后按记忆关键词秒搜。
-- **分类 + 标签 + 置顶**：支持自定义分类、多标签交叉筛选、高频网站置顶与访问次数统计。
-- **全局即时检索**：支持 `Ctrl+K` / `/` 快捷键聚焦搜索框，模糊匹配标题、域名、简介、备注与标签。
-- **视图与主题**：支持浅色 / 深色模式切换、网格 / 列表视图切换，桌面与移动端自适应。
-- **数据备份与迁移**：支持导出完整 JSON 备份，支持导入本站点备份或 Chrome / Edge 导出的 HTML 书签。
+![Curio 浅色主题界面](promo/assets/light.png)
 
-## 本地开发（需要 Node.js >= 22.12）
+## 功能
+
+- 输入网址获取标题、简介、图标和封面，支持 AI 整理标题、简介、分类与标签。
+- 按分类、标签、置顶筛选，支持关键词搜索和 AI 语义搜索。
+- 记录个人备注，切换网格或列表、浅色或深色主题。
+- 单管理员维护，访客可浏览公开收藏，也可将整个站点设为私密。
+- 支持 JSON 书签备份、Chrome / Edge HTML 书签导入，以及访问统计。
+- 使用 `Ctrl+K`、`⌘K` 或 `/` 聚焦搜索框，适配桌面与移动端。
+
+## 本地运行
+
+需要 Node.js 22.12 或以上和 npm，仓库提供的 `.nvmrc` 使用 Node.js 22。
 
 ```bash
-# 1. 安装依赖
-npm install
+git clone https://github.com/nianshu2022/curio.git
+cd curio
+npm ci
+cp .dev.vars.example .dev.vars
+```
 
-# 2. 初始化本地 D1 数据库表结构
+编辑 `.dev.vars`，填写自己的 `ADMIN_PASSWORD`，并为 `AUTH_SECRET` 设置独立的随机字符串。项目没有默认管理员密码。
+
+首次使用自己的 Cloudflare 账号时，将 `wrangler.example.jsonc` 复制为 `wrangler.jsonc`。模板不包含作者的数据库和自定义域名，本地数据库迁移可在尚未创建远程数据库时执行。
+
+```bash
+cp wrangler.example.jsonc wrangler.jsonc
 npm run db:migrate:local -- -y
-
-# 3. 启动本地开发服务器
 npm run dev
 ```
 
-本地默认管理员密码在 `.dev.vars` 中配置（默认 `admin123`）。
+打开终端显示的本地地址。普通收藏、分类、标签和关键词检索使用本地 D1。AI 功能调用 Cloudflare 的服务，需要登录有相应权限的账号。
 
-## 生产环境配置与部署
+Windows PowerShell 同样支持上面的 `cp` 命令。如果 PowerShell 阻止运行 `npm.ps1`，可使用 `npm.cmd` 和 `npx.cmd`。
 
-```bash
-# 修改线上管理员密码（推荐首次部署后立刻修改）
-npx wrangler secret put ADMIN_PASSWORD
+## 部署
 
-# 设置签名密钥（可选，建议设置为随机长字符串）
-npx wrangler secret put AUTH_SECRET
+按照 [部署说明](docs/deployment.md) 创建自己的 D1 数据库、配置生产密钥、执行迁移后部署。仓库现有的 `wrangler.jsonc` 对应作者站点，首次部署请使用配置模板。
 
-# 部署到 Cloudflare Workers
-npm run deploy
+| 配置 | 用途 |
+| --- | --- |
+| `ADMIN_PASSWORD` | 管理员登录与快捷收录的密码，必须配置 |
+| `AUTH_SECRET` | 会话签名密钥，建议独立设置，未设置时使用管理员密码 |
+| `PUBLIC_READ` | `true` 允许访客浏览公开收藏，`false` 要求登录后读取 |
+| `DB` | D1 数据库绑定 |
+| `AI` | Workers AI 绑定 |
+
+生产密钥通过 `wrangler secret put` 配置。`.dev.vars` 仅用于本地开发，不会随源码上传。
+
+## 常用命令
+
+| 命令 | 用途 |
+| --- | --- |
+| `npm run dev` | 启动前端与 Worker 开发环境 |
+| `npm run typecheck` | 检查前后端 TypeScript 类型 |
+| `npm run build` | 构建前端与 Worker |
+| `npm run check` | 依次执行类型检查与构建 |
+| `npm run preview` | 预览构建结果 |
+| `npm run db:migrate:local -- -y` | 执行本地数据库迁移 |
+| `npm run db:migrate:remote` | 执行远程数据库迁移 |
+| `npm run deploy` | 构建并部署到 Cloudflare |
+| `npm run cf-typegen` | 根据配置生成 Worker 类型 |
+
+## 目录
+
+```text
+src/                      React 界面、组件和 API 调用
+worker/                   Hono API、认证、网页元数据和 AI
+migrations/               D1 数据库迁移
+public/                   图标、角色图片和静态资源
+docs/                     部署说明
+promo/                    宣传视频源码与素材，独立安装依赖
+.github/                  自动检查和问题反馈模板
+.dev.vars.example         本地密钥示例
+wrangler.example.jsonc    自部署配置模板
 ```
 
-### 切换私密模式
+宣传视频的制作方式见 [promo/README.md](promo/README.md)。
 
-在 `wrangler.jsonc` 中将 `"PUBLIC_READ": "true"` 改为 `"false"` 后重新执行 `npm run deploy`，即可切换为“未登录不展示任何内容”的完全私密模式。
+## 数据与使用范围
+
+当前使用单管理员模式。公开模式下，标记为私密的收藏仅管理员可见。静态前端与 `public/` 资源可公开访问，私密内容应保存在数据库中。
+
+JSON 导出用于备份书签内容。当前导入每次最多处理 500 条，按网址跳过重复项，不恢复访问历史、原始时间或完整数据库状态。需要完整迁移时，使用部署说明中的 D1 导出方式。
+
+AI 语义搜索当前最多从 300 条候选收藏中计算结果，每次最多补全 30 条缺失向量，最多返回 16 条结果。调用会将查询和相关书签文本发送至 Cloudflare Workers AI，使用量取决于账号配额与计费设置。
+
+## 参与与反馈
+
+问题和功能建议可提交至仓库 Issues，代码贡献方式见 [CONTRIBUTING.md](CONTRIBUTING.md)。GitHub Actions 会执行类型检查、构建和本地数据库迁移检查。
+
+仓库尚未指定开源许可证。

@@ -1,0 +1,5 @@
+# 复制为 .dev.vars 后填写。此示例不包含可用的默认密码。
+ADMIN_PASSWORD=
+
+# 建议填写独立的随机字符串，用于会话签名。
+AUTH_SECRET=
