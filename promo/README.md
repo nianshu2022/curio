@@ -19,3 +19,7 @@ assets 中已有渲染所需的全部图片。首页及 AI 搜索由本地构建
 
 如需重新截取页面，可在原仓库保留 dist/client 构建产物并安装 Python Playwright，再运行 capture.py。该脚本读取本地 JSON 快照和图标，不连接生产后台。若修改网页布局，请同步检查 film.jsx 中的卡片截取位置。
 
+## 许可证
+
+本目录原创程序代码与文档采用根目录的 [MIT 许可证](../LICENSE)。Remotion 工具链、第三方截图和图标遵循各自条款，详见 [第三方说明](../THIRD_PARTY_NOTICES.md)。
+
