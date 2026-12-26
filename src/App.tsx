@@ -138,12 +138,22 @@ function CurioApp({
 
   // Modals
   const [bookmarkModalOpen, setBookmarkModalOpen] = useState(false);
-  const [showIntro, setShowIntro] = useState(
-    () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
-  const [contentRevealed, setContentRevealed] = useState(
-    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  );
+  const [showIntro, setShowIntro] = useState(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    try {
+      return localStorage.getItem('th_intro_seen') !== '1';
+    } catch {
+      return false;
+    }
+  });
+  const [contentRevealed, setContentRevealed] = useState(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return true;
+    try {
+      return localStorage.getItem('th_intro_seen') === '1';
+    } catch {
+      return true;
+    }
+  });
   const [revealCycle, setRevealCycle] = useState(0);
   const [editingBookmark, setEditingBookmark] = useState<Bookmark | null>(null);
   const [initialUrlForModal, setInitialUrlForModal] = useState('');
@@ -411,7 +421,7 @@ function CurioApp({
           <BookOutlined />
           <span>全部</span>
           {stats.total > 0 && (
-            <Text type="secondary" style={{ fontSize: 11.5 }}>
+            <Text type="secondary" style={{ fontSize: 11.5, fontVariantNumeric: 'tabular-nums' }}>
               {stats.total}
             </Text>
           )}
@@ -425,7 +435,7 @@ function CurioApp({
           <CategoryIcon name={cat.icon} />
           <span>{cat.name}</span>
           {cat.count > 0 && (
-            <Text type="secondary" style={{ fontSize: 11.5 }}>
+            <Text type="secondary" style={{ fontSize: 11.5, fontVariantNumeric: 'tabular-nums' }}>
               {cat.count}
             </Text>
           )}
@@ -556,6 +566,11 @@ function CurioApp({
   }, []);
 
   const handleIntroFinish = useCallback(() => {
+    try {
+      localStorage.setItem('th_intro_seen', '1');
+    } catch {
+      // Ignore storage errors in private browsing
+    }
     setShowIntro(false);
     setContentRevealed(true);
   }, []);
@@ -600,7 +615,7 @@ function CurioApp({
             width: '100%',
             maxWidth: 1320,
             margin: '0 auto',
-            padding: screens.md ? '56px 24px 56px' : '36px 16px 112px',
+            padding: screens.md ? '40px 24px 52px' : '28px 16px 104px',
           }}
         >
           {/* Editorial Hero + Command Search */}
@@ -610,7 +625,7 @@ function CurioApp({
             style={{
               textAlign: 'center',
               maxWidth: 680,
-              margin: '0 auto 32px',
+              margin: '0 auto 24px',
             }}
           >
             <div
@@ -656,8 +671,8 @@ function CurioApp({
               <Paragraph
                 type="secondary"
                 style={{
-                  marginTop: 10,
-                  marginBottom: 18,
+                  marginTop: 8,
+                  marginBottom: 14,
                   fontSize: screens.md ? 14.5 : 13.5,
                   maxWidth: 560,
                 }}
@@ -667,43 +682,40 @@ function CurioApp({
                   : '收录互联网角落里真正好用的工具与灵感站，随时检索。'}
               </Paragraph>
 
-              <Flex justify="center" style={{ marginBottom: 18 }}>
-                <GlassTabs
-                  value={itemType}
-                  onChange={handleItemTypeChange}
-                  label="内容类型切换"
-                  darkMode={darkMode}
-                  options={[
-                    {
-                      value: 'site',
-                      label: (
-                        <Space size={6}>
-                          <GlobalOutlined />
-                          <span>网站</span>
-                          {typeCounts.site > 0 && (
-                            <Text type="secondary" style={{ fontSize: 11.5 }}>
-                              {typeCounts.site}
-                            </Text>
-                          )}
-                        </Space>
-                      ),
-                    },
-                    {
-                      value: 'software',
-                      label: (
-                        <Space size={6}>
-                          <AppstoreOutlined />
-                          <span>软件</span>
-                          {typeCounts.software > 0 && (
-                            <Text type="secondary" style={{ fontSize: 11.5 }}>
-                              {typeCounts.software}
-                            </Text>
-                          )}
-                        </Space>
-                      ),
-                    },
-                  ]}
-                />
+              <Flex justify="center" style={{ marginBottom: 14 }}>
+                <div className={`curio-mode-switch ${darkMode ? 'curio-mode-switch-dark' : 'curio-mode-switch-light'}`}>
+                  <Segmented<ItemType>
+                    value={itemType}
+                    onChange={handleItemTypeChange}
+                    aria-label="内容类型切换"
+                    options={[
+                      {
+                        value: 'site',
+                        label: (
+                          <Space size={6}>
+                            <GlobalOutlined />
+                            <span>网站</span>
+                            {typeCounts.site > 0 && (
+                              <span className="curio-num-badge">{typeCounts.site}</span>
+                            )}
+                          </Space>
+                        ),
+                      },
+                      {
+                        value: 'software',
+                        label: (
+                          <Space size={6}>
+                            <AppstoreOutlined />
+                            <span>软件</span>
+                            {typeCounts.software > 0 && (
+                              <span className="curio-num-badge">{typeCounts.software}</span>
+                            )}
+                          </Space>
+                        ),
+                      },
+                    ]}
+                  />
+                </div>
               </Flex>
             </div>
 

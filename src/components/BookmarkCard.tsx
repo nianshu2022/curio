@@ -215,7 +215,7 @@ export function BookmarkCard({
                 ))}
               </Space>
               {bookmark.visit_count > 0 && (
-                <Text type="secondary" style={{ fontSize: 12 }}>
+                <Text type="secondary" style={{ fontSize: 12, fontVariantNumeric: 'tabular-nums' }}>
                   <EyeOutlined style={{ marginRight: 4 }} />
                   {bookmark.visit_count}
                 </Text>
@@ -245,7 +245,7 @@ export function BookmarkCard({
 
         styles={{
           body: {
-            padding: '16px 18px 18px',
+            padding: '14px 16px 14px',
             flex: 1,
             display: 'flex',
             flexDirection: 'column',
@@ -283,7 +283,13 @@ export function BookmarkCard({
             <Paragraph
               type="secondary"
               ellipsis={{ rows: 2 }}
-              style={{ color: darkMode ? '#c9c3bb' : '#625d57', marginTop: 12, marginBottom: 0, fontSize: 14, lineHeight: 1.6 }}
+              style={{
+                color: darkMode ? '#c9c3bb' : '#625d57',
+                marginTop: 10,
+                marginBottom: 0,
+                fontSize: 13.5,
+                lineHeight: 1.55,
+              }}
             >
               {bookmark.description}
             </Paragraph>
@@ -291,7 +297,7 @@ export function BookmarkCard({
         </div>
 
         <div>
-          <Divider style={{ margin: '14px 0 10px' }} />
+          <Divider style={{ margin: '12px 0 8px' }} />
           <Flex align="center" justify="space-between" gap={8}>
             <Space size={[6, 6]} wrap onClick={(e) => e.stopPropagation()}>
               {bookmark.category_name && (
@@ -320,7 +326,7 @@ export function BookmarkCard({
             </Space>
 
             {bookmark.visit_count > 0 && (
-              <Text type="secondary" style={{ fontSize: 12, flexShrink: 0 }}>
+              <Text type="secondary" style={{ fontSize: 12, flexShrink: 0, fontVariantNumeric: 'tabular-nums' }}>
                 <EyeOutlined style={{ marginRight: 4 }} />
                 {bookmark.visit_count}
               </Text>

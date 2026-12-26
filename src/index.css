@@ -227,6 +227,56 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb:active {
   color: #b45309;
 }
 
+/* Primary Site / Software Mode Switch (distinct from secondary GlassTabs) */
+.curio-mode-switch .ant-segmented {
+  border-radius: 999px;
+  padding: 3px;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.curio-mode-switch-light .ant-segmented {
+  background: rgba(28, 25, 23, 0.055);
+  border: 1px solid rgba(28, 25, 23, 0.07);
+}
+
+.curio-mode-switch-dark .ant-segmented {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.curio-mode-switch .ant-segmented-item {
+  border-radius: 999px;
+}
+
+.curio-mode-switch .ant-segmented-item-label {
+  padding: 0 16px;
+  min-height: 30px;
+  line-height: 30px;
+}
+
+.curio-mode-switch .ant-segmented-item-selected {
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.curio-mode-switch .ant-segmented-thumb,
+.curio-mode-switch .ant-segmented-item-selected {
+  border-radius: 999px;
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+  box-shadow: 0 4px 12px -4px rgba(217, 119, 6, 0.45);
+}
+
+.curio-mode-switch .curio-num-badge {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.72;
+}
+
+.curio-mode-switch .ant-segmented-item-selected .curio-num-badge {
+  opacity: 0.9;
+}
+
 .curio-tag-strip::-webkit-scrollbar {
   display: none;
 }
