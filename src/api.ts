@@ -3,6 +3,7 @@ import type {
   AuthState,
   Bookmark,
   BootstrapData,
+  ItemType,
   SiteAnalytics,
   SortMode,
 } from './types';
@@ -38,12 +39,16 @@ export const api = {
       method: 'POST',
     }),
 
-  getBootstrap: () => request<BootstrapData>('/api/bootstrap'),
+  getBootstrap: (type?: ItemType) => {
+    const qs = type ? `?type=${type}` : '';
+    return request<BootstrapData>(`/api/bootstrap${qs}`);
+  },
 
   getBookmarks: (params: {
     q?: string;
     categoryId?: number | null;
     tag?: string | null;
+    type?: ItemType;
     pinnedOnly?: boolean;
     sort?: SortMode;
   }) => {
@@ -51,6 +56,7 @@ export const api = {
     if (params.q) sp.set('q', params.q);
     if (params.categoryId) sp.set('categoryId', String(params.categoryId));
     if (params.tag) sp.set('tag', params.tag);
+    if (params.type) sp.set('type', params.type);
     if (params.pinnedOnly) sp.set('pinnedOnly', 'true');
     if (params.sort) sp.set('sort', params.sort);
     const qs = sp.toString();
@@ -61,11 +67,13 @@ export const api = {
     q: string;
     categoryId?: number | null;
     tag?: string | null;
+    type?: ItemType;
   }) => {
     const sp = new URLSearchParams();
     sp.set('q', params.q);
     if (params.categoryId) sp.set('categoryId', String(params.categoryId));
     if (params.tag) sp.set('tag', params.tag);
+    if (params.type) sp.set('type', params.type);
     return request<{ items: Bookmark[] }>(`/api/ai/search?${sp.toString()}`);
   },
 
@@ -104,6 +112,7 @@ export const api = {
     favicon: string;
     cover_image: string;
     category_id: number | null;
+    item_type?: ItemType;
     is_pinned: boolean;
     is_private: boolean;
     tags: string[];
@@ -123,7 +132,9 @@ export const api = {
       favicon: string;
       cover_image: string;
       category_id: number | null;
+      item_type: ItemType;
       is_pinned: boolean;
+      is_private: boolean;
       tags: string[];
     }>
   ) =>

@@ -11,7 +11,6 @@ import {
 } from '@ant-design/icons';
 import { ClickSpark } from './reactbits/ClickSpark';
 import { SpotlightCard } from './reactbits/SpotlightCard';
-import { previews } from '../previews';
 import type { Bookmark, ViewMode } from '../types';
 
 const { Text, Paragraph } = Typography;
@@ -88,12 +87,7 @@ export function BookmarkCard({
   onCopyUrl,
 }: BookmarkCardProps) {
   const [copied, setCopied] = useState(false);
-  const [failedImages, setFailedImages] = useState<string[]>([]);
-  const [fallbackIconFailed, setFallbackIconFailed] = useState(false);
   const hostname = getHostname(bookmark.url);
-  const preview = bookmark.is_private ? undefined : previews[bookmark.url];
-  const cover = [preview, bookmark.cover_image].find((src) => src && !failedImages.includes(src));
-  const letter = (bookmark.title || hostname || '?').charAt(0).toUpperCase();
   const spotlightColor = darkMode ? 'rgba(245, 158, 11, 0.22)' : 'rgba(217, 119, 6, 0.14)';
   const cardThemeClass = darkMode ? 'curio-card curio-card-dark' : 'curio-card curio-card-light';
 
@@ -248,12 +242,6 @@ export function BookmarkCard({
         tabIndex={0}
         aria-label={`打开网站 ${bookmark.title}，在新标签页中打开`}
         style={{ height: '100%', display: 'flex', flexDirection: 'column', cursor: 'pointer', overflow: 'hidden' }}
-        cover={cover ? (
-          <div className="curio-card-cover-wrap">
-            <img key={cover} src={cover} alt="" loading="lazy" referrerPolicy="no-referrer"
-              onError={() => setFailedImages(prev => [...prev, cover])} className="curio-card-cover-img" />
-          </div>
-        ) : null}
 
         styles={{
           body: {

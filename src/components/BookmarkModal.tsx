@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Form, Input, Modal, Select, Space, Switch } from 'antd';
-import { LockOutlined, RobotOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, Button, Form, Input, Modal, Segmented, Select, Space, Switch } from 'antd';
+import { AppstoreOutlined, GlobalOutlined, LockOutlined, RobotOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { api } from '../api';
-import type { Bookmark, Category, TagItem } from '../types';
+import type { Bookmark, Category, ItemType, TagItem } from '../types';
 
 interface BookmarkModalProps {
   open: boolean;
@@ -10,6 +10,7 @@ interface BookmarkModalProps {
   categories: Category[];
   existingTags: TagItem[];
   defaultCategoryId?: number | null;
+  defaultItemType?: ItemType;
   initialUrl?: string;
   onClose: () => void;
   onSaved: () => void;
@@ -22,6 +23,7 @@ interface FormValues {
   favicon: string;
   cover_image: string;
   category_id?: number;
+  item_type: ItemType;
   is_private: boolean;
   tags: string[];
 }
@@ -32,6 +34,7 @@ export function BookmarkModal({
   categories,
   existingTags,
   defaultCategoryId,
+  defaultItemType = 'site',
   initialUrl,
   onClose,
   onSaved,
@@ -54,6 +57,7 @@ export function BookmarkModal({
         favicon: editing.favicon,
         cover_image: editing.cover_image,
         category_id: editing.category_id ?? undefined,
+        item_type: editing.item_type || 'site',
         is_private: editing.is_private,
         tags: editing.tags,
       });
@@ -65,11 +69,12 @@ export function BookmarkModal({
         favicon: '',
         cover_image: '',
         category_id: defaultCategoryId ?? categories[0]?.id,
+        item_type: defaultItemType,
         is_private: false,
         tags: [],
       });
     }
-  }, [open, editing, defaultCategoryId, initialUrl, categories, form]);
+  }, [open, editing, defaultCategoryId, defaultItemType, initialUrl, categories, form]);
 
   const handleFetchMeta = async (overrideUrl?: string) => {
     const raw = (overrideUrl ?? form.getFieldValue('url') ?? '').trim();
@@ -136,6 +141,7 @@ export function BookmarkModal({
         favicon: (values.favicon || '').trim(),
         cover_image: (values.cover_image || '').trim(),
         category_id: values.category_id ?? null,
+        item_type: values.item_type || defaultItemType,
         is_pinned: false,
         is_private: Boolean(values.is_private),
         tags: (values.tags || []).map((t) => t.trim().replace(/^#/, '')).filter(Boolean),
@@ -157,7 +163,7 @@ export function BookmarkModal({
   return (
     <Modal
       open={open}
-      title={editing ? '编辑网站' : '收藏新网站'}
+      title={editing ? '编辑收藏' : defaultItemType === 'software' ? '收录新软件' : '收藏新网站'}
       onCancel={onClose}
       onOk={() => form.submit()}
       okText={editing ? '保存修改' : '确认收藏'}
@@ -171,6 +177,31 @@ export function BookmarkModal({
       )}
 
       <Form form={form} layout="vertical" onFinish={handleFinish}>
+        <Form.Item label="类型" name="item_type" style={{ marginBottom: 14 }}>
+          <Segmented<ItemType>
+            options={[
+              {
+                value: 'site',
+                label: (
+                  <Space size={5}>
+                    <GlobalOutlined />
+                    <span>网站</span>
+                  </Space>
+                ),
+              },
+              {
+                value: 'software',
+                label: (
+                  <Space size={5}>
+                    <AppstoreOutlined />
+                    <span>软件</span>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </Form.Item>
+
         <Form.Item label="网站链接" required style={{ marginBottom: 16 }}>
           <Space.Compact className="bookmark-url-actions" style={{ width: '100%' }}>
             <Form.Item

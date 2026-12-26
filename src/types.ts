@@ -12,6 +12,8 @@ export interface TagItem {
   count: number;
 }
 
+export type ItemType = 'site' | 'software';
+
 export interface Bookmark {
   id: number;
   url: string;
@@ -22,6 +24,7 @@ export interface Bookmark {
   cover_image: string;
   category_id: number | null;
   category_name: string | null;
+  item_type: ItemType;
   is_pinned: boolean;
   is_private: boolean;
   visit_count: number;
@@ -65,6 +68,10 @@ export interface BootstrapData {
   stats: {
     total: number;
     pinned: number;
+  };
+  typeCounts?: {
+    site: number;
+    software: number;
   };
   analytics: SiteAnalytics;
 }

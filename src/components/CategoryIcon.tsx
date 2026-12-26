@@ -1,4 +1,5 @@
 import {
+  AppstoreOutlined,
   BgColorsOutlined,
   BookOutlined,
   CodeOutlined,
@@ -18,6 +19,7 @@ export const CATEGORY_ICON_OPTIONS = [
   { id: 'palette', label: '设计' },
   { id: 'book-open', label: '文档' },
   { id: 'zap', label: '效率' },
+  { id: 'app', label: '软件' },
   { id: 'globe', label: '网站' },
   { id: 'bookmark', label: '收藏' },
   { id: 'video', label: '视频' },
@@ -36,6 +38,8 @@ export function CategoryIcon({ name }: { name: string }) {
       return <BookOutlined />;
     case 'zap':
       return <ThunderboltOutlined />;
+    case 'app':
+      return <AppstoreOutlined />;
     case 'globe':
       return <GlobalOutlined />;
     case 'bookmark':

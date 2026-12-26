@@ -35,6 +35,7 @@ interface BookmarkRow {
   embedding?: string;
   category_id: number | null;
   category_name: string | null;
+  item_type: string;
   is_pinned: number;
   is_private: number;
   visit_count: number;
@@ -231,15 +232,32 @@ function getEdgeCache(): Cache | null {
   }
 }
 
+function parseItemType(raw: string | undefined | null): 'site' | 'software' | null {
+  if (raw === 'site' || raw === 'software') return raw;
+  return null;
+}
+
+function normalizeItemType(raw: string | undefined | null): 'site' | 'software' {
+  return raw === 'software' ? 'software' : 'site';
+}
+
 function purgePublicEdgeCache(execCtx: { waitUntil: (promise: Promise<unknown>) => void }) {
   const cache = getEdgeCache();
   if (!cache) return;
   const keys = [
     new Request('https://curio-edge-cache.internal/api/bootstrap'),
+    new Request('https://curio-edge-cache.internal/api/bootstrap?type=site'),
+    new Request('https://curio-edge-cache.internal/api/bootstrap?type=software'),
     new Request('https://curio-edge-cache.internal/api/bookmarks'),
     new Request('https://curio-edge-cache.internal/api/bookmarks?sort=newest'),
     new Request('https://curio-edge-cache.internal/api/bookmarks?sort=popular'),
     new Request('https://curio-edge-cache.internal/api/bookmarks?sort=title'),
+    new Request('https://curio-edge-cache.internal/api/bookmarks?type=site&sort=newest'),
+    new Request('https://curio-edge-cache.internal/api/bookmarks?type=site&sort=popular'),
+    new Request('https://curio-edge-cache.internal/api/bookmarks?type=site&sort=title'),
+    new Request('https://curio-edge-cache.internal/api/bookmarks?type=software&sort=newest'),
+    new Request('https://curio-edge-cache.internal/api/bookmarks?type=software&sort=popular'),
+    new Request('https://curio-edge-cache.internal/api/bookmarks?type=software&sort=title'),
   ];
   execCtx.waitUntil(Promise.all(keys.map((k) => cache.delete(k).catch(() => false))));
 }
@@ -302,34 +320,51 @@ app.get('/api/bootstrap', async (c) => {
     }
   }
 
-  const publicJoinFilter = isAdmin ? '' : 'AND b.is_private = 0';
-  const publicWhereFilter = isAdmin ? '' : 'WHERE is_private = 0';
-  const publicPinnedFilter = isAdmin ? 'WHERE is_pinned = 1' : 'WHERE is_pinned = 1 AND is_private = 0';
+  const itemType = parseItemType(c.req.query('type'));
+  const typeJoinFilter = itemType ? `AND b.item_type = '${itemType}'` : '';
+  const publicJoinFilter = `${isAdmin ? '' : 'AND b.is_private = 0'} ${typeJoinFilter}`.trim();
 
-  const [catRes, tagRes, totalRes, pinnedRes, analytics] = await Promise.all([
-    c.env.DB.prepare(
-      `SELECT c.id, c.name, c.icon, c.sort_order, COUNT(b.id) AS count
-       FROM categories c
-       LEFT JOIN bookmarks b ON b.category_id = c.id ${publicJoinFilter}
-       GROUP BY c.id
-       ORDER BY c.sort_order ASC, c.id ASC`
-    ).all(),
-    c.env.DB.prepare(
-      `SELECT t.id, t.name, COUNT(bt.bookmark_id) AS count
-       FROM tags t
-       JOIN bookmark_tags bt ON bt.tag_id = t.id
-       JOIN bookmarks b ON b.id = bt.bookmark_id ${publicJoinFilter}
-       GROUP BY t.id
-       ORDER BY count DESC, t.name ASC`
-    ).all(),
-    c.env.DB.prepare(`SELECT COUNT(*) AS count FROM bookmarks ${publicWhereFilter}`).first<{
-      count: number;
-    }>(),
-    c.env.DB.prepare(`SELECT COUNT(*) AS count FROM bookmarks ${publicPinnedFilter}`).first<{
-      count: number;
-    }>(),
-    getPublicAnalytics(c.env.DB, isAdmin),
-  ]);
+  const whereParts: string[] = [];
+  if (!isAdmin) whereParts.push('is_private = 0');
+  if (itemType) whereParts.push(`item_type = '${itemType}'`);
+  const publicWhereFilter = whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : '';
+  const publicPinnedFilter =
+    whereParts.length > 0
+      ? `WHERE is_pinned = 1 AND ${whereParts.join(' AND ')}`
+      : 'WHERE is_pinned = 1';
+  const countPrivateFilter = isAdmin ? '' : 'AND is_private = 0';
+
+  const [catRes, tagRes, totalRes, pinnedRes, siteCountRes, softwareCountRes, analytics] =
+    await Promise.all([
+      c.env.DB.prepare(
+        `SELECT c.id, c.name, c.icon, c.sort_order, COUNT(b.id) AS count
+         FROM categories c
+         LEFT JOIN bookmarks b ON b.category_id = c.id ${publicJoinFilter}
+         GROUP BY c.id
+         ORDER BY c.sort_order ASC, c.id ASC`
+      ).all(),
+      c.env.DB.prepare(
+        `SELECT t.id, t.name, COUNT(bt.bookmark_id) AS count
+         FROM tags t
+         JOIN bookmark_tags bt ON bt.tag_id = t.id
+         JOIN bookmarks b ON b.id = bt.bookmark_id ${publicJoinFilter}
+         GROUP BY t.id
+         ORDER BY count DESC, t.name ASC`
+      ).all(),
+      c.env.DB.prepare(`SELECT COUNT(*) AS count FROM bookmarks ${publicWhereFilter}`).first<{
+        count: number;
+      }>(),
+      c.env.DB.prepare(`SELECT COUNT(*) AS count FROM bookmarks ${publicPinnedFilter}`).first<{
+        count: number;
+      }>(),
+      c.env.DB.prepare(
+        `SELECT COUNT(*) AS count FROM bookmarks WHERE item_type = 'site' ${countPrivateFilter}`
+      ).first<{ count: number }>(),
+      c.env.DB.prepare(
+        `SELECT COUNT(*) AS count FROM bookmarks WHERE item_type = 'software' ${countPrivateFilter}`
+      ).first<{ count: number }>(),
+      getPublicAnalytics(c.env.DB, isAdmin),
+    ]);
 
   const payload = {
     categories: catRes.results,
@@ -337,6 +372,10 @@ app.get('/api/bootstrap', async (c) => {
     stats: {
       total: totalRes?.count ?? 0,
       pinned: pinnedRes?.count ?? 0,
+    },
+    typeCounts: {
+      site: siteCountRes?.count ?? 0,
+      software: softwareCountRes?.count ?? 0,
     },
     analytics,
   };
@@ -464,6 +503,7 @@ app.get('/api/bookmarks', async (c) => {
   const q = (c.req.query('q') || '').trim();
   const categoryId = c.req.query('categoryId');
   const tag = (c.req.query('tag') || '').trim();
+  const itemType = parseItemType(c.req.query('type'));
   const pinnedOnly = c.req.query('pinnedOnly') === 'true';
   const sort = c.req.query('sort') || 'newest';
 
@@ -472,6 +512,11 @@ app.get('/api/bookmarks', async (c) => {
 
   if (!c.get('isAdmin')) {
     conditions.push('b.is_private = 0');
+  }
+
+  if (itemType) {
+    conditions.push('b.item_type = ?');
+    params.push(itemType);
   }
 
   if (categoryId && /^\d+$/.test(categoryId)) {
@@ -517,7 +562,7 @@ app.get('/api/bookmarks', async (c) => {
 
   const sql = `
     SELECT b.id, b.url, b.title, b.description, b.note, b.favicon, b.cover_image,
-           b.category_id, b.is_pinned, b.is_private, b.visit_count, b.created_at, b.updated_at,
+           b.category_id, b.item_type, b.is_pinned, b.is_private, b.visit_count, b.created_at, b.updated_at,
            c.name AS category_name
     FROM bookmarks b
     LEFT JOIN categories c ON c.id = b.category_id
@@ -547,6 +592,7 @@ app.get('/api/bookmarks', async (c) => {
 
   const items = rows.map((row) => ({
     ...row,
+    item_type: normalizeItemType(row.item_type),
     is_pinned: Boolean(row.is_pinned),
     is_private: Boolean(row.is_private),
     tags: tagMap.get(row.id) || [],
@@ -578,6 +624,7 @@ app.get('/api/ai/search', async (c) => {
   const q = (c.req.query('q') || '').trim();
   const categoryId = c.req.query('categoryId');
   const tag = (c.req.query('tag') || '').trim();
+  const itemType = parseItemType(c.req.query('type'));
   if (!q) {
     return c.json({ items: [] });
   }
@@ -586,6 +633,10 @@ app.get('/api/ai/search', async (c) => {
   const params: (string | number)[] = [];
   if (!c.get('isAdmin')) {
     conditions.push('b.is_private = 0');
+  }
+  if (itemType) {
+    conditions.push('b.item_type = ?');
+    params.push(itemType);
   }
   if (categoryId && /^\d+$/.test(categoryId)) {
     conditions.push('b.category_id = ?');
@@ -606,7 +657,7 @@ app.get('/api/ai/search', async (c) => {
   const rows = (
     await c.env.DB.prepare(
       `SELECT b.id, b.url, b.title, b.description, b.note, b.favicon, b.cover_image, b.embedding,
-              b.category_id, b.is_pinned, b.is_private, b.visit_count, b.created_at, b.updated_at,
+              b.category_id, b.item_type, b.is_pinned, b.is_private, b.visit_count, b.created_at, b.updated_at,
               c.name AS category_name
        FROM bookmarks b
        LEFT JOIN categories c ON c.id = b.category_id
@@ -697,6 +748,7 @@ app.get('/api/ai/search', async (c) => {
     cover_image: row.cover_image,
     category_id: row.category_id,
     category_name: row.category_name,
+    item_type: normalizeItemType(row.item_type),
     is_pinned: Boolean(row.is_pinned),
     is_private: Boolean(row.is_private),
     visit_count: row.visit_count,
@@ -838,6 +890,7 @@ app.post('/api/quick-add', async (c) => {
     url: string;
     password: string;
     category: string;
+    item_type: string;
     tags: string[];
   }>(c);
 
@@ -890,11 +943,12 @@ app.post('/api/quick-add', async (c) => {
     if (cat) categoryId = cat.id;
   }
 
+  const itemType = normalizeItemType(body.item_type);
   const result = await c.env.DB.prepare(
-    `INSERT INTO bookmarks (url, title, description, note, favicon, cover_image, category_id, is_pinned, is_private)
-     VALUES (?, ?, ?, '', ?, ?, ?, 0, 0)`
+    `INSERT INTO bookmarks (url, title, description, note, favicon, cover_image, category_id, item_type, is_pinned, is_private)
+     VALUES (?, ?, ?, '', ?, ?, ?, ?, 0, 0)`
   )
-    .bind(meta.url, meta.title, meta.description, meta.favicon, meta.coverImage, categoryId)
+    .bind(meta.url, meta.title, meta.description, meta.favicon, meta.coverImage, categoryId, itemType)
     .run();
 
   const newId = Number(result.meta.last_row_id);
@@ -929,6 +983,7 @@ app.post('/api/bookmarks', async (c) => {
     favicon: string;
     cover_image: string;
     category_id: number | null;
+    item_type: string;
     is_pinned: boolean;
     is_private: boolean;
     tags: string[];
@@ -951,14 +1006,26 @@ app.post('/api/bookmarks', async (c) => {
   const favicon = (body.favicon || '').trim() || getFallbackFavicon(normalized.hostname);
   const coverImage = (body.cover_image || '').trim();
   const categoryId = body.category_id ?? null;
+  const itemType = normalizeItemType(body.item_type);
   const isPinned = body.is_pinned ? 1 : 0;
   const isPrivate = body.is_private ? 1 : 0;
 
   const result = await c.env.DB.prepare(
-    `INSERT INTO bookmarks (url, title, description, note, favicon, cover_image, category_id, is_pinned, is_private)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO bookmarks (url, title, description, note, favicon, cover_image, category_id, item_type, is_pinned, is_private)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   )
-    .bind(normalized.toString(), title, description, note, favicon, coverImage, categoryId, isPinned, isPrivate)
+    .bind(
+      normalized.toString(),
+      title,
+      description,
+      note,
+      favicon,
+      coverImage,
+      categoryId,
+      itemType,
+      isPinned,
+      isPrivate
+    )
     .run();
 
   const id = Number(result.meta.last_row_id);
@@ -996,6 +1063,7 @@ app.put('/api/bookmarks/:id', async (c) => {
     favicon: string;
     cover_image: string;
     category_id: number | null;
+    item_type: string;
     is_pinned: boolean;
     is_private: boolean;
     tags: string[];
@@ -1016,15 +1084,19 @@ app.put('/api/bookmarks/:id', async (c) => {
   const favicon = body.favicon !== undefined ? body.favicon.trim() : existing.favicon;
   const coverImage = body.cover_image !== undefined ? body.cover_image.trim() : existing.cover_image;
   const categoryId = body.category_id !== undefined ? body.category_id : existing.category_id;
+  const itemType =
+    body.item_type !== undefined
+      ? normalizeItemType(body.item_type)
+      : normalizeItemType(existing.item_type);
   const isPinned = body.is_pinned !== undefined ? (body.is_pinned ? 1 : 0) : existing.is_pinned;
   const isPrivate = body.is_private !== undefined ? (body.is_private ? 1 : 0) : existing.is_private;
 
   await c.env.DB.prepare(
     `UPDATE bookmarks
-     SET url = ?, title = ?, description = ?, note = ?, favicon = ?, cover_image = ?, category_id = ?, is_pinned = ?, is_private = ?, updated_at = datetime('now')
+     SET url = ?, title = ?, description = ?, note = ?, favicon = ?, cover_image = ?, category_id = ?, item_type = ?, is_pinned = ?, is_private = ?, updated_at = datetime('now')
      WHERE id = ?`
   )
-    .bind(urlStr, title, description, note, favicon, coverImage, categoryId, isPinned, isPrivate, id)
+    .bind(urlStr, title, description, note, favicon, coverImage, categoryId, itemType, isPinned, isPrivate, id)
     .run();
 
   if (Array.isArray(body.tags)) {
@@ -1147,6 +1219,7 @@ app.get('/api/export', async (c) => {
       favicon: b.favicon,
       cover_image: b.cover_image,
       category: b.category_name,
+      item_type: normalizeItemType(b.item_type),
       is_pinned: Boolean(b.is_pinned),
       is_private: Boolean(b.is_private),
       visit_count: b.visit_count,
@@ -1171,6 +1244,7 @@ app.post('/api/import', async (c) => {
       favicon?: string;
       cover_image?: string;
       category?: string | null;
+      item_type?: string;
       is_pinned?: boolean;
       is_private?: boolean;
       tags?: string[];
@@ -1185,6 +1259,7 @@ app.post('/api/import', async (c) => {
     favicon?: string;
     cover_image?: string;
     category?: string | null;
+    item_type?: string;
     is_pinned?: boolean;
     is_private?: boolean;
     tags?: string[];
@@ -1253,8 +1328,8 @@ app.post('/api/import', async (c) => {
     }
 
     const res = await c.env.DB.prepare(
-      `INSERT INTO bookmarks (url, title, description, note, favicon, cover_image, category_id, is_pinned, is_private)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO bookmarks (url, title, description, note, favicon, cover_image, category_id, item_type, is_pinned, is_private)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
       .bind(
         urlStr,
@@ -1264,6 +1339,7 @@ app.post('/api/import', async (c) => {
         (item.favicon || '').trim() || getFallbackFavicon(normalized.hostname),
         (item.cover_image || '').trim(),
         categoryId,
+        normalizeItemType(item.item_type),
         item.is_pinned ? 1 : 0,
         item.is_private ? 1 : 0
       )

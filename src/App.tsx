@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
   App as AntApp,
@@ -35,6 +35,7 @@ import {
   ClearOutlined,
   DeleteOutlined,
   FolderAddOutlined,
+  GlobalOutlined,
   LockOutlined,
   LogoutOutlined,
   PlusOutlined,
@@ -44,23 +45,33 @@ import {
   TagOutlined,
 } from '@ant-design/icons';
 import { api } from './api';
-import { AnalyticsModal } from './components/AnalyticsModal';
 import { BookmarkCard } from './components/BookmarkCard';
-import { BookmarkModal } from './components/BookmarkModal';
 import { CATEGORY_ICON_OPTIONS, CategoryIcon } from './components/CategoryIcon';
 import { GlassTabs } from './components/GlassTabs';
 import { GooeyActionDock } from './components/GooeyActionDock';
-import { ImportExportModal } from './components/ImportExportModal';
-import { LoginModal } from './components/LoginModal';
 import { LogoIntroSplash } from './components/LogoIntroSplash';
 import { MascotCompanion } from './components/MascotCompanion';
 import { AnimatedContent } from './components/reactbits/AnimatedContent';
 import { ClickSpark } from './components/reactbits/ClickSpark';
 import { ShinyText } from './components/reactbits/ShinyText';
+
+const AnalyticsModal = lazy(() =>
+  import('./components/AnalyticsModal').then((m) => ({ default: m.AnalyticsModal }))
+);
+const BookmarkModal = lazy(() =>
+  import('./components/BookmarkModal').then((m) => ({ default: m.BookmarkModal }))
+);
+const ImportExportModal = lazy(() =>
+  import('./components/ImportExportModal').then((m) => ({ default: m.ImportExportModal }))
+);
+const LoginModal = lazy(() =>
+  import('./components/LoginModal').then((m) => ({ default: m.LoginModal }))
+);
 import type {
   AuthState,
   Bookmark,
   Category,
+  ItemType,
   SiteAnalytics,
   SortMode,
   TagItem,
@@ -87,6 +98,7 @@ function CurioApp({
   const [categories, setCategories] = useState<Category[]>([]);
   const [tags, setTags] = useState<TagItem[]>([]);
   const [stats, setStats] = useState({ total: 0, pinned: 0 });
+  const [typeCounts, setTypeCounts] = useState({ site: 0, software: 0 });
   const [analytics, setAnalytics] = useState<SiteAnalytics>({
     totalPv: 0,
     totalUv: 0,
@@ -97,6 +109,9 @@ function CurioApp({
   const [loading, setLoading] = useState(true);
 
   // Filters & view state (synced with URL for direct sharing)
+  const [itemType, setItemType] = useState<ItemType>(() =>
+    new URLSearchParams(window.location.search).get('type') === 'software' ? 'software' : 'site'
+  );
   const [query, setQuery] = useState(() => new URLSearchParams(window.location.search).get('q') || '');
   const [debouncedQuery, setDebouncedQuery] = useState(
     () => (new URLSearchParams(window.location.search).get('q') || '').trim()
@@ -159,6 +174,7 @@ function CurioApp({
   // Sync filters to URL
   useEffect(() => {
     const sp = new URLSearchParams();
+    if (itemType === 'software') sp.set('type', 'software');
     if (aiSearchMode && debouncedQuery) sp.set('ai', '1');
     if (debouncedQuery) sp.set('q', debouncedQuery);
     if (selectedCategoryId) sp.set('category', String(selectedCategoryId));
@@ -166,7 +182,7 @@ function CurioApp({
     const qs = sp.toString();
     const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [aiSearchMode, debouncedQuery, selectedCategoryId, selectedTag]);
+  }, [itemType, aiSearchMode, debouncedQuery, selectedCategoryId, selectedTag]);
 
   // Keyboard shortcuts: Ctrl+K or '/' focuses search
   useEffect(() => {
@@ -195,15 +211,16 @@ function CurioApp({
 
   const loadBootstrap = useCallback(async () => {
     try {
-      const data = await api.getBootstrap();
+      const data = await api.getBootstrap(itemType);
       setCategories(data.categories);
       setTags(data.tags);
       setStats(data.stats);
+      if (data.typeCounts) setTypeCounts(data.typeCounts);
       if (data.analytics) setAnalytics(data.analytics);
     } catch {
       // Private mode unauthenticated
     }
-  }, []);
+  }, [itemType]);
 
   const loadBookmarks = useCallback(async () => {
     setLoadFailed(false);
@@ -214,6 +231,7 @@ function CurioApp({
           q: debouncedQuery,
           categoryId: selectedCategoryId,
           tag: selectedTag,
+          type: itemType,
         });
         setBookmarks(res.items);
       } else {
@@ -221,6 +239,7 @@ function CurioApp({
           q: debouncedQuery || undefined,
           categoryId: selectedCategoryId,
           tag: selectedTag,
+          type: itemType,
           sort: sortMode,
         });
         setBookmarks(res.items);
@@ -231,17 +250,11 @@ function CurioApp({
     } finally {
       setLoading(false);
     }
-  }, [aiSearchMode, debouncedQuery, selectedCategoryId, selectedTag, sortMode]);
+  }, [aiSearchMode, debouncedQuery, selectedCategoryId, selectedTag, itemType, sortMode]);
 
   useEffect(() => {
-    loadAuth().then((state) => {
-      if (state.publicRead || state.authenticated) {
-        loadBootstrap();
-      } else {
-        setLoading(false);
-      }
-    });
-  }, [loadAuth, loadBootstrap]);
+    loadAuth().catch(() => {});
+  }, [loadAuth]);
 
   // Record site visit once per browser session
   useEffect(() => {
@@ -255,11 +268,24 @@ function CurioApp({
       });
   }, []);
 
+  const isAdmin = Boolean(auth?.authenticated);
+  const isAuthLocked = auth !== null && !auth.publicRead && !auth.authenticated;
+
   useEffect(() => {
-    if (!auth) return;
-    if (!auth.publicRead && !auth.authenticated) return;
+    if (isAuthLocked) {
+      setLoading(false);
+      return;
+    }
+    loadBootstrap();
+  }, [isAdmin, isAuthLocked, loadBootstrap]);
+
+  useEffect(() => {
+    if (isAuthLocked) {
+      setLoading(false);
+      return;
+    }
     loadBookmarks();
-  }, [auth, loadBookmarks]);
+  }, [isAdmin, isAuthLocked, loadBookmarks]);
 
   const refreshAll = useCallback(async () => {
     await Promise.all([loadBootstrap(), loadBookmarks()]);
@@ -356,6 +382,15 @@ function CurioApp({
     if (!pick) return;
     window.open(pick.url, '_blank', 'noopener,noreferrer');
     handleVisit(pick);
+  };
+
+  const isSoftware = itemType === 'software';
+  const handleItemTypeChange = (next: string) => {
+    const nextType: ItemType = next === 'software' ? 'software' : 'site';
+    if (nextType === itemType) return;
+    setItemType(nextType);
+    setSelectedCategoryId(null);
+    setSelectedTag(null);
   };
 
   const activeSegmentValue = selectedCategoryId ? `cat-${selectedCategoryId}` : 'all';
@@ -622,13 +657,54 @@ function CurioApp({
                 type="secondary"
                 style={{
                   marginTop: 10,
-                  marginBottom: 24,
+                  marginBottom: 18,
                   fontSize: screens.md ? 14.5 : 13.5,
                   maxWidth: 560,
                 }}
               >
-                收录互联网角落里真正好用的工具与灵感站，随时检索。
+                {isSoftware
+                  ? '收录值得安装的桌面与客户端软件，按平台与场景随时检索。'
+                  : '收录互联网角落里真正好用的工具与灵感站，随时检索。'}
               </Paragraph>
+
+              <Flex justify="center" style={{ marginBottom: 18 }}>
+                <GlassTabs
+                  value={itemType}
+                  onChange={handleItemTypeChange}
+                  label="内容类型切换"
+                  darkMode={darkMode}
+                  options={[
+                    {
+                      value: 'site',
+                      label: (
+                        <Space size={6}>
+                          <GlobalOutlined />
+                          <span>网站</span>
+                          {typeCounts.site > 0 && (
+                            <Text type="secondary" style={{ fontSize: 11.5 }}>
+                              {typeCounts.site}
+                            </Text>
+                          )}
+                        </Space>
+                      ),
+                    },
+                    {
+                      value: 'software',
+                      label: (
+                        <Space size={6}>
+                          <AppstoreOutlined />
+                          <span>软件</span>
+                          {typeCounts.software > 0 && (
+                            <Text type="secondary" style={{ fontSize: 11.5 }}>
+                              {typeCounts.software}
+                            </Text>
+                          )}
+                        </Space>
+                      ),
+                    },
+                  ]}
+                />
+              </Flex>
             </div>
 
             <div
@@ -682,8 +758,14 @@ function CurioApp({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={
                   aiSearchMode
-                    ? query ? '描述你想找的网站或用途...' : searchExamples[example]
-                    : '搜索网站、域名或标签'
+                    ? query
+                      ? isSoftware
+                        ? '描述你想找的软件或用途...'
+                        : '描述你想找的网站或用途...'
+                      : searchExamples[example]
+                    : isSoftware
+                      ? '搜索软件、平台或标签'
+                      : '搜索网站、域名或标签'
                 }
               />
             </div>
@@ -722,7 +804,7 @@ function CurioApp({
 
           <Flex align="center" justify="space-between" gap={10} wrap className="curio-gallery-bar">
             <Flex align="center" gap={8} wrap>
-              <h2>{hasActiveFilters ? "筛选结果" : "网站收藏"}</h2>
+              <h2>{hasActiveFilters ? "筛选结果" : isSoftware ? "软件收藏" : "网站收藏"}</h2>
               {bookmarks.length > 0 && <Button type="text" icon={<SwapOutlined />} onClick={discover}>随机发现</Button>}
               {tags.length > 0 && <Popover trigger="click" open={allTagsOpen} onOpenChange={setAllTagsOpen}
                 content={<Flex wrap="wrap" gap={6} className="curio-tag-menu">
@@ -818,7 +900,9 @@ function CurioApp({
                     >
                       {query.trim() && /^https?:\/\/|^\w+\.\w+/.test(query.trim())
                         ? '直接收藏该网址'
-                        : '收藏第一个网站'}
+                        : isSoftware
+                          ? '收录第一个软件'
+                          : '收藏第一个网站'}
                     </Button>
                   </ClickSpark>
                 </Space>
@@ -926,43 +1010,60 @@ function CurioApp({
         onOpenImportExport={() => setImportModalOpen(true)}
       />
 
-      {/* Modals */}
-      <BookmarkModal
-        open={bookmarkModalOpen}
-        editing={editingBookmark}
-        categories={categories}
-        existingTags={tags}
-        defaultCategoryId={selectedCategoryId}
-        initialUrl={initialUrlForModal}
-        onClose={() => setBookmarkModalOpen(false)}
-        onSaved={() => {
-          message.success(editingBookmark ? '修改已保存' : '网站已收入奇物志');
-          refreshAll();
-        }}
-      />
+      {/* Lazy-loaded Modals */}
+      <Suspense fallback={null}>
+        {bookmarkModalOpen && (
+          <BookmarkModal
+            open={bookmarkModalOpen}
+            editing={editingBookmark}
+            categories={categories}
+            existingTags={tags}
+            defaultCategoryId={selectedCategoryId}
+            defaultItemType={itemType}
+            initialUrl={initialUrlForModal}
+            onClose={() => setBookmarkModalOpen(false)}
+            onSaved={() => {
+              message.success(
+                editingBookmark
+                  ? '修改已保存'
+                  : isSoftware
+                    ? '软件已收入奇物志'
+                    : '网站已收入奇物志'
+              );
+              refreshAll();
+            }}
+          />
+        )}
 
-      <LoginModal
-        open={loginModalOpen}
-        onClose={() => setLoginModalOpen(false)}
-        onSuccess={async () => {
-          await loadAuth();
-          await refreshAll();
-          message.success('管理员登录成功');
-        }}
-      />
+        {loginModalOpen && (
+          <LoginModal
+            open={loginModalOpen}
+            onClose={() => setLoginModalOpen(false)}
+            onSuccess={async () => {
+              await loadAuth();
+              await refreshAll();
+              message.success('管理员登录成功');
+            }}
+          />
+        )}
 
-      <ImportExportModal
-        open={importModalOpen}
-        onClose={() => setImportModalOpen(false)}
-        onImported={() => {
-          refreshAll();
-        }}
-      />
+        {importModalOpen && (
+          <ImportExportModal
+            open={importModalOpen}
+            onClose={() => setImportModalOpen(false)}
+            onImported={() => {
+              refreshAll();
+            }}
+          />
+        )}
 
-      <AnalyticsModal
-        open={analyticsModalOpen}
-        onClose={() => setAnalyticsModalOpen(false)}
-      />
+        {analyticsModalOpen && (
+          <AnalyticsModal
+            open={analyticsModalOpen}
+            onClose={() => setAnalyticsModalOpen(false)}
+          />
+        )}
+      </Suspense>
     </Layout>
   );
 }
