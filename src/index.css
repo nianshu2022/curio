@@ -482,7 +482,7 @@ html[data-theme="dark"] ::-webkit-scrollbar-thumb:active {
 /* Bookmark og:image Cover Preview */
 .curio-card-cover-wrap {
   position: relative;
-  height: 156px;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   background: rgba(120, 113, 108, 0.08);
   border-bottom: 1px solid rgba(120, 113, 108, 0.08);
@@ -508,10 +508,6 @@ html[data-theme="dark"] .curio-gallery-bar h2 {
 }
 
 @media (max-width: 575px) {
-  .curio-card-cover-wrap {
-    height: 132px;
-  }
-
   .curio-gallery-bar {
     margin-block: 18px 14px;
   }
@@ -543,6 +539,7 @@ html[data-theme="dark"] .curio-gallery-bar h2 {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center top;
   display: block;
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
